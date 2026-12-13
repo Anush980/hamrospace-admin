@@ -1,0 +1,81 @@
+@import '@fontsource-variable/plus-jakarta-sans';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: 247 247 248;
+  --surface: 255 255 255;
+  --subtle: 244 244 246;
+  --line: 235 235 238;
+  --edge: 208 208 214;
+  --ink: 34 34 34;
+  --body: 72 72 72;
+  --muted: 113 113 122;
+  --brand: 200 16 46;
+  --brand-hover: 166 13 37;
+  --brand-soft: 253 236 239;
+  --brand-soft-ink: 166 13 37;
+  --accent: 200 16 46;
+  --success: 14 143 91;
+  --success-soft: 230 245 238;
+  --warn: 180 83 9;
+  --warn-soft: 254 243 199;
+  --danger: 179 38 30;
+  --danger-soft: 254 236 235;
+  --info: 37 99 235;
+  --info-soft: 232 240 254;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: 18 18 22;
+  --surface: 28 28 35;
+  --subtle: 35 35 43;
+  --line: 45 45 55;
+  --edge: 58 58 69;
+  --ink: 245 245 247;
+  --body: 184 185 198;
+  --muted: 141 142 156;
+  --brand: 200 16 46;
+  --brand-hover: 166 13 37;
+  --brand-soft: 58 28 34;
+  --brand-soft-ink: 255 122 138;
+  --accent: 255 90 110;
+  --success: 95 211 184;
+  --success-soft: 18 51 44;
+  --warn: 251 191 36;
+  --warn-soft: 61 45 12;
+  --danger: 255 138 128;
+  --danger-soft: 60 28 28;
+  --info: 96 165 250;
+  --info-soft: 24 38 66;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-canvas font-sans text-body antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+::selection {
+  background: rgb(var(--brand) / 0.25);
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-xl border border-edge bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+}

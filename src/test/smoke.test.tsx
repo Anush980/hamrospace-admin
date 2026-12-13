@@ -1,0 +1,174 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '@/App';
+import { AuthProvider } from '@/context/AuthContext';
+import { ThemeProvider } from '@/context/ThemeContext';
+import { ToastProvider } from '@/context/ToastContext';
+import { saveSession } from '@/lib/tokenStore';
+
+const iso = '2026-11-20T10:00:00';
+const page = <T,>(content: T[]) => ({ content, page: 0, size: 10, totalElements: content.length, totalPages: 1, hasNext: false, hasPrevious: false });
+
+const listing = {
+  id: 'l1',
+  title: 'Sunny room in Kamalpokhari',
+  rent: 12000,
+  pricingType: 'PER_MONTH',
+  address: 'Lal Darbar Marg, Kamalpokhari',
+  area: 'Kamalpokhari, Kathmandu',
+  propertyType: 'ROOM',
+  roomType: 'ENTIRE_PLACE',
+  verified: true,
+  available: true,
+  averageRating: 4.5,
+  reviewCount: 2,
+};
+const detail = { ...listing, description: 'A bright and quiet room.', status: 'PENDING', latitude: 27.71, longitude: 85.32, images: [], amenities: [{ id: 'a1', name: 'Free Wi-Fi', featured: true, active: true }], houseRules: ['No smoking'], host: { userId: 'u2', email: 'sita@x.com', fullName: 'Sita Rai' }, createdAt: iso };
+const users = [
+  { id: 'u1', email: 'admin@x.com', role: 'ADMIN', status: 'ACTIVE', emailVerified: true, fullName: 'Admin One', createdAt: iso },
+  { id: 'u2', email: 'sita@x.com', role: 'USER', status: 'SUSPENDED', emailVerified: false, fullName: 'Sita Rai', createdAt: iso },
+];
+const review = { id: 'r1', listingId: 'l1', authorId: 'u2', authorName: 'Sita Rai', rating: 4, comment: 'Lovely and quiet place', hidden: false, createdAt: iso };
+const amenity = { id: 'a1', name: 'Free Wi-Fi', description: 'Fast internet', featured: true, active: true };
+const booking = { id: 'b1', listingId: 'l1', listingTitle: 'Sunny room in Kamalpokhari', guestId: 'u2', guestName: 'Sita Rai', status: 'ACCEPTED', bookingFeeStatus: 'PENDING', bookingFeeAmount: 1200, totalPrice: 12000, createdAt: iso };
+
+/** A tiny fake backend. */
+function fakeApi(path: string, method: string, body?: any): unknown {
+  const p = path.replace(/^\/api/, '').split('?')[0];
+  if (p === '/v1/auth/login') return { accessToken: 'a', refreshToken: 'r', emailVerified: true, fullName: body.email.startsWith('user') ? 'Plain User' : 'Admin One', email: body.email, role: body.email.startsWith('user') ? 'USER' : 'ADMIN' };
+  if (p === '/v1/profile/me') return { userId: 'u1', email: 'admin@x.com', role: 'ADMIN', fullName: 'Admin One', isEmailVerified: true, createdAt: iso };
+  if (p === '/v1/health') return 'OK';
+  if (p === '/v1/admin/users') return page(users);
+  if (p.startsWith('/v1/admin/users/')) return users[1];
+  if (p === '/v1/admin/listings') return page([listing]);
+  if (p.startsWith('/v1/admin/listings/')) return detail;
+  if (p === '/v1/admin/reviews') return page([review]);
+  if (p === '/v1/amenities') return page([amenity]);
+  if (p === '/v1/bookings/b1') return booking;
+  throw new Error(`unmocked ${method} ${path}`);
+}
+
+let errors: unknown[][] = [];
+
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+  errors = [];
+  vi.spyOn(console, 'error').mockImplementation((...a) => void errors.push(a));
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    try {
+      return new Response(JSON.stringify({ success: true, data: fakeApi(url, method, body) }), { status: 200 });
+    } catch (e) {
+      return new Response(JSON.stringify({ success: false, message: String(e) }), { status: 500 });
+    }
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function signIn() {
+  saveSession({ accessToken: 'a', refreshToken: 'r', user: { email: 'admin@x.com', fullName: 'Admin One', role: 'ADMIN' }, persist: false });
+}
+
+function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <ThemeProvider>
+      <QueryClientProvider client={qc}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>
+    </ThemeProvider>,
+  );
+}
+
+describe('admin pages render against the API', { timeout: 20_000 }, () => {
+  it('sends signed-out visitors to the login page', async () => {
+    renderAt('/listings');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+  });
+
+  it('rejects accounts that are not administrators', async () => {
+    renderAt('/login');
+    fireEvent.change(await screen.findByPlaceholderText('admin@hamrospace.com'), { target: { value: 'user@x.com' } });
+    fireEvent.change(screen.getByPlaceholderText('Your password'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText(/not an administrator/i)).toBeTruthy();
+    expect(sessionStorage.getItem('hs-admin-session')).toBeNull();
+  });
+
+  it('signs an admin in and shows the dashboard', async () => {
+    renderAt('/login');
+    fireEvent.change(await screen.findByPlaceholderText('admin@hamrospace.com'), { target: { value: 'admin@x.com' } });
+    fireEvent.change(screen.getByPlaceholderText('Your password'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    // the dashboard chunk (charts) is loaded lazily, so allow it a little longer the first time
+    expect(await screen.findByRole('heading', { name: 'Dashboard' }, { timeout: 10_000 })).toBeTruthy();
+  });
+
+  it('dashboard shows counts, charts and the review queue', async () => {
+    signIn();
+    renderAt('/');
+    expect(await screen.findByText('Waiting for review')).toBeTruthy();
+    expect((await screen.findAllByText('Sunny room in Kamalpokhari')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Listings by status')).toBeTruthy();
+  });
+
+  it('listings table and detail page', async () => {
+    signIn();
+    renderAt('/listings');
+    const row = await screen.findByText('Sunny room in Kamalpokhari');
+    fireEvent.click(row);
+    expect(await screen.findByText('Approve and publish')).toBeTruthy();
+    expect(screen.getByText('Reject with a reason')).toBeTruthy();
+    expect(screen.getByText('Free Wi-Fi')).toBeTruthy();
+  });
+
+  it('users table opens a detail drawer with actions', async () => {
+    signIn();
+    renderAt('/users');
+    fireEvent.click(await screen.findByText('sita@x.com'));
+    expect(await screen.findByText('Account status')).toBeTruthy();
+    expect(screen.getByText('Send password reset email')).toBeTruthy();
+  });
+
+  it('reviews, amenities, bookings and settings pages render', async () => {
+    signIn();
+    const { unmount } = renderAt('/reviews');
+    expect(await screen.findByText('Lovely and quiet place')).toBeTruthy();
+    unmount();
+
+    const a = renderAt('/amenities');
+    expect((await screen.findAllByText('Free Wi-Fi')).length).toBeGreaterThan(0);
+    a.unmount();
+
+    const b = renderAt('/bookings');
+    expect(await screen.findByText('Find a booking')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Booking ID'), { target: { value: 'b1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Look up' }));
+    expect(await screen.findByText('Mark booking fee as paid')).toBeTruthy();
+    b.unmount();
+
+    renderAt('/settings');
+    expect(await screen.findByText('Change password')).toBeTruthy();
+  });
+
+  it('does not log React errors or warnings', async () => {
+    signIn();
+    renderAt('/');
+    await screen.findByText('Waiting for review');
+    await waitFor(() => expect(errors).toEqual([]));
+  });
+});

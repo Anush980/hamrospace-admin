@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Building2,
   CalendarCheck,
+  Flag,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Monitor,
   Moon,
@@ -12,12 +14,14 @@ import {
   Sparkles,
   Sun,
   Users,
+  Wrench,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { checkHealth } from '@/api/system';
+import { homeServicesApi } from '@/api/homeServices';
 import { listingsApi } from '@/api/listings';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme, type ThemeChoice } from '@/context/ThemeContext';
@@ -50,6 +54,13 @@ export function AppShell() {
     refetchInterval: 60_000,
   });
 
+  const pendingServices = useQuery({
+    queryKey: ['count', 'home-services', 'PENDING'],
+    queryFn: () => homeServicesApi.list({ status: 'PENDING' }, { size: 1 }),
+    select: (p) => p.totalElements,
+    refetchInterval: 60_000,
+  });
+
   const health = useQuery({ queryKey: ['health'], queryFn: checkHealth, refetchInterval: 30_000 });
 
   const nav: NavItem[] = [
@@ -59,6 +70,9 @@ export function AppShell() {
     { to: '/bookings', label: 'Bookings', icon: CalendarCheck },
     { to: '/reviews', label: 'Reviews', icon: MessageSquareText },
     { to: '/amenities', label: 'Amenities', icon: Sparkles },
+    { to: '/home-services', label: 'Home Services', icon: Wrench, badge: pendingServices.data },
+    { to: '/reports', label: 'Reports', icon: Flag },
+    { to: '/broadcasts', label: 'Broadcasts', icon: Megaphone },
     { to: '/settings', label: 'Settings', icon: Settings },
   ];
 

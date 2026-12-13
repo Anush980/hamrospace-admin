@@ -5,11 +5,14 @@ import { Spinner } from '@/components/ui/States';
 import { useAuth } from '@/context/AuthContext';
 const Amenities = lazy(() => import('@/pages/Amenities'));
 const Bookings = lazy(() => import('@/pages/Bookings'));
+const Broadcasts = lazy(() => import('@/pages/Broadcasts'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
+const HomeServices = lazy(() => import('@/pages/HomeServices'));
 const ListingDetail = lazy(() => import('@/pages/ListingDetail'));
 const Listings = lazy(() => import('@/pages/Listings'));
 import Login from '@/pages/Login';
 import NotFound from '@/pages/NotFound';
+const Reports = lazy(() => import('@/pages/Reports'));
 const Reviews = lazy(() => import('@/pages/Reviews'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Users = lazy(() => import('@/pages/Users'));
@@ -42,6 +45,9 @@ export default function App() {
           <Route path="bookings" element={<Bookings />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="amenities" element={<Amenities />} />
+          <Route path="home-services" element={<HomeServices />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="broadcasts" element={<Broadcasts />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />
         </Route>

@@ -53,6 +53,20 @@ export default function Bookings() {
     });
   }, [q.data]);
 
+  const refunds = useQuery({
+    queryKey: ['bookings', 'refunds'],
+    queryFn: () => bookingsApi.refundRequests({ page: 0, size: 20 }),
+  });
+
+  const processRefund = useMutation({
+    mutationFn: (bookingId: string) => bookingsApi.processRefund(bookingId),
+    onSuccess: () => {
+      toast.success('Refund marked as processed.');
+      qc.invalidateQueries({ queryKey: ['bookings'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const markPaid = useMutation({
     mutationFn: () => bookingsApi.markFeePaid(id!),
     onSuccess: () => {
@@ -228,6 +242,41 @@ export default function Bookings() {
           </div>
         ) : null}
       </div>
+
+      <Card className="mt-6">
+        <CardHeader title="Pending refund requests" subtitle="Cancelled bookings awaiting refund processing." />
+        {refunds.isLoading ? (
+          <div className="space-y-2 p-4">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+        ) : !refunds.data || refunds.data.content.length === 0 ? (
+          <div className="p-5 text-sm text-muted">No pending refund requests.</div>
+        ) : (
+          <div className="divide-y divide-line">
+            {refunds.data.content.map((r) => (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <div className="font-semibold text-ink">{r.listingTitle}</div>
+                  <div className="text-xs text-muted">
+                    {r.guestName || r.guestEmail || r.id} · Refund: {formatRs(r.refundAmount)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => setId(r.id)}>
+                    Inspect
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={Banknote}
+                    loading={processRefund.isPending}
+                    onClick={() => processRefund.mutate(r.id)}
+                  >
+                    Process refund
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <ConfirmDialog
         open={confirming}

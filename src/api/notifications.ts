@@ -1,43 +1,36 @@
 import { api, pageQuery } from '@/lib/api';
 import type { Page, PageParams } from '@/types/api';
 
-export type BroadcastAudience =
-  | 'ALL_USERS'
-  | 'HOSTS'
-  | 'GUESTS'
-  | 'ALL_DEVICES'
-  | 'SPECIFIC_USERS';
-
-export type RepeatFrequency = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
+export type BroadcastType = 'PROMOTION' | 'ANNOUNCEMENT';
+export type BroadcastAudience = 'ALL_USERS' | 'SINGLE_USER';
+export type NotificationRecurrence = 'NONE' | 'DAILY' | 'WEEKLY';
 
 export interface PromotionalNotificationInput {
   title: string;
   message: string;
-  category?: 'PROMOTION' | 'ANNOUNCEMENT' | 'IMPORTANT';
+  type: BroadcastType;
   audience: BroadcastAudience;
-  recipientIds?: string[];
+  recipientId?: string | null;
   scheduledAt?: string | null;
-  repeatFrequency?: RepeatFrequency;
-  repeatUntil?: string | null;
+  recurrence?: NotificationRecurrence;
 }
 
 export interface AdminBroadcastItem {
-  id: string;
+  broadcastId: string;
+  type: string;
   title: string;
   message: string;
-  category: string;
-  type: string;
-  status: 'SCHEDULED' | 'SENT' | 'STOPPED' | 'FAILED' | string;
+  status: 'PENDING' | 'SCHEDULED' | 'SENT' | 'STOPPED' | 'FAILED' | string;
+  recurrence?: NotificationRecurrence | string | null;
+  recipientCount?: number;
   scheduledAt?: string | null;
   sentAt?: string | null;
-  repeatFrequency?: RepeatFrequency | string | null;
-  repeatUntil?: string | null;
   createdAt?: string | null;
 }
 
 export const notificationsApi = {
   sendPromotional: (body: PromotionalNotificationInput) =>
-    api.post<{ sentCount: number }>('/v1/admin/notifications/promotional', body),
+    api.post<number>('/v1/admin/notifications/promotional', body),
 
   broadcasts: (status: string | undefined, page: PageParams) =>
     api.get<Page<AdminBroadcastItem>>('/v1/admin/notifications/broadcasts', {

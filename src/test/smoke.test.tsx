@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
@@ -33,10 +33,24 @@ const users = [
 const review = { id: 'r1', listingId: 'l1', authorId: 'u2', authorName: 'Sita Rai', rating: 4, comment: 'Lovely and quiet place', hidden: false, createdAt: iso };
 const amenity = { id: 'a1', name: 'Free Wi-Fi', description: 'Fast internet', featured: true, active: true };
 const booking = { id: 'b1', listingId: 'l1', listingTitle: 'Sunny room in Kamalpokhari', guestId: 'u2', guestName: 'Sita Rai', status: 'ACCEPTED', bookingFeeStatus: 'PENDING', bookingFeeAmount: 1200, totalPrice: 12000, createdAt: iso };
+const refundableBooking = { ...booking, status: 'CANCELLED', refundAmount: 2500 };
+const settlement = {
+  bookingId: 'b1', listingId: 'l1', listingTitle: 'Sunny room in Kamalpokhari',
+  guestId: 'u2', guestName: 'Sita Rai', guestEmail: 'sita@x.com', guestPhone: '9800000002',
+  hostId: 'h1', hostName: 'Ramesh Host', hostPhone: '9800000001', hostPayoutKhaltiNumber: '9800000001',
+  bookingStatus: 'CANCELLED', bookingFeeStatus: 'PAID', paymentMethod: 'KHALTI',
+  paidAmount: 1200, guestRefundAmount: 2500, hostPayoutAmount: 9000,
+  guestRefundStatus: 'PENDING', hostPayoutStatus: 'PENDING',
+};
+const listingTypes = [{ id: 'lt1', code: 'ROOM', name: 'Room', icon: 'bed', allowedPurposes: ['FOR_RENT'], active: true }];
+const specifications = [{ id: 'sp1', code: 'bedrooms', name: 'Bedrooms', inputType: 'NUMBER', unit: 'rooms', options: [], active: true }];
+const typeSpecs = [{ id: 'tsp1', listingTypeId: 'lt1', specificationId: 'sp1', specificationCode: 'bedrooms', specificationName: 'Bedrooms', required: true, highlight: false, displayOrder: 1 }];
+const typeAmenities = [{ id: 'ta1', listingTypeId: 'lt1', amenityId: 'a1', amenityName: 'Free Wi-Fi', displayOrder: 1 }];
+let calls: Array<{ method: string; path: string; body?: any }> = [];
 
 /** A tiny fake backend. */
 function fakeApi(path: string, method: string, body?: any): unknown {
-  const p = path.replace(/^\/api/, '').split('?')[0];
+  const p = path.replace(/^https?:\/\/[^/]+/, '').replace(/^\/api/, '').split('?')[0];
   if (p === '/v1/auth/login') return { accessToken: 'a', refreshToken: 'r', emailVerified: true, fullName: body.email.startsWith('user') ? 'Plain User' : 'Admin One', email: body.email, role: body.email.startsWith('user') ? 'USER' : 'ADMIN' };
   if (p === '/v1/profile/me') return { userId: 'u1', email: 'admin@x.com', role: 'ADMIN', fullName: 'Admin One', isEmailVerified: true, createdAt: iso };
   if (p === '/v1/health') return 'OK';
@@ -46,7 +60,16 @@ function fakeApi(path: string, method: string, body?: any): unknown {
   if (p.startsWith('/v1/admin/listings/')) return detail;
   if (p === '/v1/admin/reviews') return page([review]);
   if (p === '/v1/amenities') return page([amenity]);
+  if (p === '/v1/admin/listing-types') return page(listingTypes);
+  if (p === '/v1/admin/listing-types/specifications') return page(specifications);
+  if (p === '/v1/admin/listing-types/lt1/specifications') return typeSpecs;
+  if (p === '/v1/admin/listing-types/lt1/amenities') return typeAmenities;
   if (p === '/v1/bookings/b1') return booking;
+  if (p === '/v1/bookings/admin/refunds') return page([refundableBooking]);
+  if (p === '/v1/bookings/admin/settlements') return page([settlement]);
+  if (p === '/v1/bookings/b1/refund' && method === 'PATCH') return refundableBooking;
+  if (p === '/v1/bookings/b1/admin/refund-transferred' && method === 'PATCH') return { ...settlement, guestRefundStatus: 'TRANSFERRED' };
+  if (p === '/v1/bookings/b1/admin/host-payout-transferred' && method === 'PATCH') return { ...settlement, hostPayoutStatus: 'TRANSFERRED' };
   throw new Error(`unmocked ${method} ${path}`);
 }
 
@@ -56,11 +79,13 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   errors = [];
+  calls = [];
   vi.spyOn(console, 'error').mockImplementation((...a) => void errors.push(a));
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, path: url, body });
     try {
       return new Response(JSON.stringify({ success: true, data: fakeApi(url, method, body) }), { status: 200 });
     } catch (e) {
@@ -163,6 +188,34 @@ describe('admin pages render against the API', { timeout: 20_000 }, () => {
 
     renderAt('/settings');
     expect(await screen.findByText('Change password')).toBeTruthy();
+  });
+
+  it('listing metadata page shows types, specs and links', async () => {
+    signIn();
+    renderAt('/listing-metadata');
+    expect(await screen.findByText('Room')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Type fields & amenities' }));
+    expect(await screen.findByText('Bedrooms')).toBeTruthy();
+    expect(await screen.findByText('Free Wi-Fi')).toBeTruthy();
+  });
+
+  it('money actions show amount, recipient and correct endpoints', async () => {
+    signIn();
+    renderAt('/bookings');
+    expect(await screen.findByText('Pending refund requests')).toBeTruthy();
+    const record = await screen.findByRole('button', { name: 'Record refund' });
+    fireEvent.click(record);
+    const refundDialog = await screen.findByRole('dialog');
+    expect(within(refundDialog).getByText(/Rs 2,500/)).toBeTruthy();
+    expect(within(refundDialog).getByText(/Sita Rai/)).toBeTruthy();
+    fireEvent.click(within(refundDialog).getByRole('button', { name: 'Record refund' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path.includes('/v1/bookings/b1/refund'))).toBe(true));
+
+    const transfer = await screen.findByRole('button', { name: 'Mark refund transferred' });
+    fireEvent.click(transfer);
+    expect(await screen.findByRole('heading', { name: 'Mark guest refund as transferred?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, transfer recorded' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path.includes('/v1/bookings/b1/admin/refund-transferred'))).toBe(true));
   });
 
   it('does not log React errors or warnings', async () => {

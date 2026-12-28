@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CalendarCheck, Clock, Search, UserRound } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { bookingsApi } from '@/api/bookings';
+import { bookingsApi, type AdminSettlement } from '@/api/bookings';
 import { Badge, BookingStatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -10,6 +10,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Fields';
 import { DetailRow, PageHeader } from '@/components/ui/Misc';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
+import { Pagination } from '@/components/ui/Pagination';
+import { Segmented } from '@/components/ui/Segmented';
 import { useToast } from '@/context/ToastContext';
 import { formatDate, formatDateTime, formatRs, humanize } from '@/lib/format';
 
@@ -34,6 +36,10 @@ export default function Bookings() {
   const [id, setId] = useState<string | null>(null);
   const [recent, setRecent] = useState<Recent[]>(loadRecent);
   const [confirming, setConfirming] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<{ id: string; title: string; guest: string; amount?: number | null } | null>(null);
+  const [settlementFilter, setSettlementFilter] = useState<'pending' | 'all'>('pending');
+  const [settlementPage, setSettlementPage] = useState(0);
+  const [transferTarget, setTransferTarget] = useState<{ settlement: AdminSettlement; kind: 'guest' | 'host' } | null>(null);
 
   const q = useQuery({
     queryKey: ['bookings', 'detail', id],
@@ -61,7 +67,25 @@ export default function Bookings() {
   const processRefund = useMutation({
     mutationFn: (bookingId: string) => bookingsApi.processRefund(bookingId),
     onSuccess: () => {
-      toast.success('Refund marked as processed.');
+      toast.success('Refund recorded in the backend. Remember to send the money manually and mark the transfer.');
+      setRefundTarget(null);
+      qc.invalidateQueries({ queryKey: ['bookings'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const settlements = useQuery({
+    queryKey: ['bookings', 'settlements', settlementFilter, settlementPage],
+    queryFn: () => bookingsApi.settlements(settlementFilter === 'pending', { page: settlementPage, size: 10 }),
+    placeholderData: (p) => p,
+  });
+
+  const transfer = useMutation({
+    mutationFn: ({ s, kind }: { s: AdminSettlement; kind: 'guest' | 'host' }) =>
+      kind === 'guest' ? bookingsApi.markGuestRefundTransferred(s.bookingId) : bookingsApi.markHostPayoutTransferred(s.bookingId),
+    onSuccess: (_, vars) => {
+      toast.success(vars.kind === 'guest' ? 'Guest refund transfer recorded.' : 'Host payout transfer recorded.');
+      setTransferTarget(null);
       qc.invalidateQueries({ queryKey: ['bookings'] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -266,15 +290,82 @@ export default function Bookings() {
                   <Button
                     size="sm"
                     icon={Banknote}
-                    loading={processRefund.isPending}
-                    onClick={() => processRefund.mutate(r.id)}
+                    disabled={processRefund.isPending}
+                    onClick={() => setRefundTarget({ id: r.id, title: r.listingTitle, guest: r.guestName || r.guestEmail || r.guestId, amount: r.refundAmount })}
                   >
-                    Process refund
+                    Record refund
                   </Button>
                 </div>
               </div>
             ))}
           </div>
+        )}
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader
+          title="Refunds & host payouts"
+          subtitle="Record manual Khalti/bank transfers after you have actually sent the money. Marking a transfer only updates the booking record; it does not send money."
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
+          <Segmented<'pending' | 'all'>
+            label="Settlement filter"
+            value={settlementFilter}
+            onChange={(v) => { setSettlementFilter(v); setSettlementPage(0); }}
+            options={[
+              { value: 'pending', label: 'Pending only' },
+              { value: 'all', label: 'All settlements' },
+            ]}
+          />
+        </div>
+        {settlements.isLoading ? (
+          <div className="space-y-2 p-4">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+        ) : settlements.isError ? (
+          <ErrorState error={settlements.error} onRetry={() => settlements.refetch()} />
+        ) : !settlements.data || settlements.data.content.length === 0 ? (
+          <div className="p-5 text-sm text-muted">No settlements to review.</div>
+        ) : (
+          <>
+            <div className="divide-y divide-line">
+              {settlements.data.content.map((s) => (
+                <div key={s.bookingId} className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-ink">{s.listingTitle}</p>
+                      <p className="text-xs text-muted">Booking {s.bookingId} · {humanize(s.bookingStatus)} · {humanize(s.bookingFeeStatus)}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      <Badge tone={s.guestRefundStatus === 'TRANSFERRED' ? 'success' : 'warn'}>Guest refund: {humanize(s.guestRefundStatus ?? 'NONE')}</Badge>
+                      <Badge tone={s.hostPayoutStatus === 'TRANSFERRED' ? 'success' : 'warn'}>Host payout: {humanize(s.hostPayoutStatus ?? 'NONE')}</Badge>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded-xl border border-line bg-subtle p-3 text-sm">
+                      <p className="text-xs font-bold uppercase tracking-wide text-muted">Guest refund</p>
+                      <p className="mt-1 font-bold text-ink">{formatRs(s.guestRefundAmount)} → {s.guestName || 'Guest'} ({s.guestEmail || s.guestPhone || 'no contact'})</p>
+                      <p className="mt-1 text-xs text-muted">Paid: {formatRs(s.paidAmount)}</p>
+                      {s.guestRefundStatus === 'PENDING' && (
+                        <Button size="sm" className="mt-2" icon={Banknote} disabled={transfer.isPending} loading={transfer.isPending && transferTarget?.kind === 'guest' && transferTarget?.settlement.bookingId === s.bookingId} onClick={() => setTransferTarget({ settlement: s, kind: 'guest' })}>
+                          Mark refund transferred
+                        </Button>
+                      )}
+                    </div>
+                    <div className="rounded-xl border border-line bg-subtle p-3 text-sm">
+                      <p className="text-xs font-bold uppercase tracking-wide text-muted">Host payout</p>
+                      <p className="mt-1 font-bold text-ink">{formatRs(s.hostPayoutAmount)} → {s.hostName || 'Host'} ({s.hostPayoutKhaltiNumber || s.hostPhone || s.hostPayoutAccountDetails || 'no payout details'})</p>
+                      {s.hostPayoutStatus === 'PENDING' && (
+                        <Button size="sm" className="mt-2" icon={Banknote} disabled={transfer.isPending} loading={transfer.isPending && transferTarget?.kind === 'host' && transferTarget?.settlement.bookingId === s.bookingId} onClick={() => setTransferTarget({ settlement: s, kind: 'host' })}>
+                          Mark payout transferred
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {s.settlementRule && <p className="text-xs text-muted">Rule: {s.settlementRule}{s.settlementNote ? ` · ${s.settlementNote}` : ''}</p>}
+                </div>
+              ))}
+            </div>
+            <Pagination data={settlements.data} onPage={setSettlementPage} />
+          </>
         )}
       </Card>
 
@@ -287,6 +378,45 @@ export default function Bookings() {
         loading={markPaid.isPending}
         onConfirm={() => markPaid.mutate()}
         onClose={() => setConfirming(false)}
+      />
+
+      <ConfirmDialog
+        open={!!refundTarget}
+        title="Record this refund?"
+        message={
+          refundTarget ? (
+            <div className="space-y-2">
+              <p><strong>{formatRs(refundTarget.amount)}</strong> will be recorded as refundable to <strong>{refundTarget.guest}</strong> for “{refundTarget.title}”.</p>
+              <p className="text-muted">This calculates and records the refund in the backend. It does <strong>not</strong> send money. Send the refund manually in Khalti/bank, then mark the transfer below.</p>
+            </div>
+          ) : ''
+        }
+        confirmLabel="Record refund"
+        loading={processRefund.isPending}
+        onConfirm={() => refundTarget && processRefund.mutate(refundTarget.id)}
+        onClose={() => setRefundTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={!!transferTarget}
+        tone="success"
+        title={transferTarget?.kind === 'guest' ? 'Mark guest refund as transferred?' : 'Mark host payout as transferred?'}
+        message={
+          transferTarget ? (
+            <div className="space-y-2">
+              {transferTarget.kind === 'guest' ? (
+                <p><strong>{formatRs(transferTarget.settlement.guestRefundAmount)}</strong> to <strong>{transferTarget.settlement.guestName || 'Guest'}</strong> ({transferTarget.settlement.guestEmail || transferTarget.settlement.guestPhone || 'no contact'}).</p>
+              ) : (
+                <p><strong>{formatRs(transferTarget.settlement.hostPayoutAmount)}</strong> to <strong>{transferTarget.settlement.hostName || 'Host'}</strong> ({transferTarget.settlement.hostPayoutKhaltiNumber || transferTarget.settlement.hostPhone || transferTarget.settlement.hostPayoutAccountDetails || 'no payout details'}).</p>
+              )}
+              <p className="text-muted">Only continue after you have actually sent this money. This button only records the transfer status; it does not move money.</p>
+            </div>
+          ) : ''
+        }
+        confirmLabel="Yes, transfer recorded"
+        loading={transfer.isPending}
+        onConfirm={() => transferTarget && transfer.mutate({ s: transferTarget.settlement, kind: transferTarget.kind })}
+        onClose={() => { if (!transfer.isPending) setTransferTarget(null); }}
       />
     </>
   );

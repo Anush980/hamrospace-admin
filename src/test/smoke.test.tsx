@@ -42,6 +42,10 @@ const settlement = {
   paidAmount: 1200, guestRefundAmount: 2500, hostPayoutAmount: 9000,
   guestRefundStatus: 'PENDING', hostPayoutStatus: 'PENDING',
 };
+const appReleases = [
+  { id: 'ar1', versionName: '1.0.0', versionCode: 1, releaseNotes: 'First release', fileSizeBytes: 2048, sha256: 'a'.repeat(64), fileName: 'app.apk', certificateSha256: 'b'.repeat(64), status: 'PUBLISHED', uploadedAt: iso, publishedAt: iso, downloadUrl: 'https://cdn.example.com/app.apk' },
+  { id: 'ar2', versionName: '0.9.0', versionCode: 1, releaseNotes: 'Old release', fileSizeBytes: 1024, sha256: 'c'.repeat(64), fileName: 'old.apk', certificateSha256: 'b'.repeat(64), status: 'ARCHIVED', uploadedAt: iso, publishedAt: iso, downloadUrl: 'https://cdn.example.com/old.apk' },
+];
 const listingTypes = [{ id: 'lt1', code: 'ROOM', name: 'Room', icon: 'bed', allowedPurposes: ['FOR_RENT'], active: true }];
 const specifications = [{ id: 'sp1', code: 'bedrooms', name: 'Bedrooms', inputType: 'NUMBER', unit: 'rooms', options: [], active: true }];
 const typeSpecs = [{ id: 'tsp1', listingTypeId: 'lt1', specificationId: 'sp1', specificationCode: 'bedrooms', specificationName: 'Bedrooms', required: true, highlight: false, displayOrder: 1 }];
@@ -63,6 +67,7 @@ function fakeApi(path: string, method: string, body?: any): unknown {
   if (p === '/v1/admin/reviews') return page([review]);
   if (p === '/v1/amenities') return page([amenity]);
   if (p === '/v1/admin/listing-types') return page(listingTypes);
+  if (p === '/v1/admin/app-releases') return appReleases;
   if (p === '/v1/admin/listing-types/specifications') return page(specifications);
   if (p === '/v1/admin/listing-types/lt1/specifications') return typeSpecs;
   if (p === '/v1/admin/listing-types/lt1/amenities') return typeAmenities;
@@ -247,6 +252,14 @@ describe('admin pages render against the API', { timeout: 20_000 }, () => {
     fireEvent.change(screen.getByLabelText(/^Confirm new password/), { target: { value: 'NewPass123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
     await waitFor(() => expect(calls.some((c) => c.path.includes('/v1/auth/change-password') && c.body?.newPassword === 'NewPass123')).toBe(true));
+  });
+
+  it('app releases page lists releases and warns before rollback', async () => {
+    signIn();
+    renderAt('/app-releases');
+    expect(await screen.findByText('v1.0.0')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Roll back to this/i }));
+    expect(await screen.findByText(/will not install an older version code/i)).toBeTruthy();
   });
 
   it('does not log React errors or warnings', async () => {

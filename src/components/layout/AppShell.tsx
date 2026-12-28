@@ -10,6 +10,7 @@ import {
   Monitor,
   Moon,
   MessageSquareText,
+  Package,
   Settings,
   Settings2,
   Sparkles,
@@ -75,6 +76,7 @@ export function AppShell() {
     { to: '/home-services', label: 'Home Services', icon: Wrench, badge: pendingServices.data },
     { to: '/reports', label: 'Reports', icon: Flag },
     { to: '/broadcasts', label: 'Broadcasts', icon: Megaphone },
+    { to: '/app-releases', label: 'App Releases', icon: Package },
     { to: '/settings', label: 'Settings', icon: Settings },
   ];
 

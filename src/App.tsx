@@ -4,6 +4,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Spinner } from '@/components/ui/States';
 import { useAuth } from '@/context/AuthContext';
 const Amenities = lazy(() => import('@/pages/Amenities'));
+const AppReleases = lazy(() => import('@/pages/AppReleases'));
 const Bookings = lazy(() => import('@/pages/Bookings'));
 const Broadcasts = lazy(() => import('@/pages/Broadcasts'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="home-services" element={<HomeServices />} />
           <Route path="reports" element={<Reports />} />
           <Route path="broadcasts" element={<Broadcasts />} />
+          <Route path="app-releases" element={<AppReleases />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />
         </Route>

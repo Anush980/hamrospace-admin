@@ -11,7 +11,9 @@ const HomeServices = lazy(() => import('@/pages/HomeServices'));
 const ListingDetail = lazy(() => import('@/pages/ListingDetail'));
 const Listings = lazy(() => import('@/pages/Listings'));
 const ListingMetadata = lazy(() => import('@/pages/ListingMetadata'));
+import ForgotPassword from '@/pages/ForgotPassword';
 import Login from '@/pages/Login';
+import ResetPassword from '@/pages/ResetPassword';
 import NotFound from '@/pages/NotFound';
 const Reports = lazy(() => import('@/pages/Reports'));
 const Reviews = lazy(() => import('@/pages/Reviews'));
@@ -37,6 +39,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<RequireAdmin />}>
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />

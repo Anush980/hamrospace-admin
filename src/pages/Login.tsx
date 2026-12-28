@@ -1,6 +1,6 @@
 import { Eye, EyeOff, Lock, Mail, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Fields';
@@ -98,6 +98,11 @@ export default function Login() {
                 </button>
               </div>
             </Field>
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="text-xs font-semibold text-accent hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <label className="flex cursor-pointer items-center gap-2.5 text-sm text-body">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-edge accent-[rgb(var(--brand))]" />
               Keep me signed in on this device

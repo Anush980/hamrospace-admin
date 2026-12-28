@@ -52,6 +52,8 @@ let calls: Array<{ method: string; path: string; body?: any }> = [];
 function fakeApi(path: string, method: string, body?: any): unknown {
   const p = path.replace(/^https?:\/\/[^/]+/, '').replace(/^\/api/, '').split('?')[0];
   if (p === '/v1/auth/login') return { accessToken: 'a', refreshToken: 'r', emailVerified: true, fullName: body.email.startsWith('user') ? 'Plain User' : 'Admin One', email: body.email, role: body.email.startsWith('user') ? 'USER' : 'ADMIN' };
+  if (p === '/v1/auth/forgot-password' || p === '/v1/auth/reset-password') return null;
+  if (p === '/v1/auth/change-password') return { accessToken: 'new-a', refreshToken: 'new-r', emailVerified: true, fullName: 'Admin One', email: 'admin@x.com', role: 'ADMIN' };
   if (p === '/v1/profile/me') return { userId: 'u1', email: 'admin@x.com', role: 'ADMIN', fullName: 'Admin One', isEmailVerified: true, createdAt: iso };
   if (p === '/v1/health') return 'OK';
   if (p === '/v1/admin/users') return page(users);
@@ -216,6 +218,35 @@ describe('admin pages render against the API', { timeout: 20_000 }, () => {
     expect(await screen.findByRole('heading', { name: 'Mark guest refund as transferred?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, transfer recorded' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path.includes('/v1/bookings/b1/admin/refund-transferred'))).toBe(true));
+  });
+
+  it('forgot password and reset password flows work from login', async () => {
+    renderAt('/login');
+    fireEvent.click(await screen.findByRole('link', { name: 'Forgot password?' }));
+    expect(await screen.findByRole('heading', { name: 'Forgot password' })).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('admin@hamrospace.com'), { target: { value: 'admin@x.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset code' }));
+    expect(await screen.findByText(/reset code has been sent/i)).toBeTruthy();
+    expect(calls.some((c) => c.path.includes('/v1/auth/forgot-password') && c.body?.email === 'admin@x.com')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter reset code' }));
+    expect(await screen.findByRole('heading', { name: 'Reset password' })).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('6-digit code'), { target: { value: '123456' } });
+    fireEvent.change(screen.getAllByLabelText(/New password|Confirm new password/)[0], { target: { value: 'NewPass123' } });
+    fireEvent.change(screen.getAllByLabelText(/New password|Confirm new password/)[1], { target: { value: 'NewPass123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+    expect(await screen.findByText(/Your password has been changed/i)).toBeTruthy();
+    expect(calls.some((c) => c.path.includes('/v1/auth/reset-password') && c.body?.token === '123456')).toBe(true);
+  });
+
+  it('admin can change password from settings', async () => {
+    signIn();
+    renderAt('/settings');
+    fireEvent.change(await screen.findByLabelText('Current password'), { target: { value: 'OldPass123' } });
+    fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: 'NewPass123' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm new password/), { target: { value: 'NewPass123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
+    await waitFor(() => expect(calls.some((c) => c.path.includes('/v1/auth/change-password') && c.body?.newPassword === 'NewPass123')).toBe(true));
   });
 
   it('does not log React errors or warnings', async () => {

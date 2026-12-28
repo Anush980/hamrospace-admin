@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { amenitiesApi } from './amenities';
+import { authApi } from './auth';
 import { bookingsApi } from './bookings';
 import { listingMetadataApi } from './listingMetadata';
 import { ApiError } from '@/lib/api';
@@ -15,6 +16,20 @@ describe('admin API alignment with current backend', () => {
     saveSession({ accessToken: 'a', refreshToken: 'r', user: { email: 'admin@x.com', fullName: 'Admin', role: 'ADMIN' }, persist: false });
   });
   afterEach(() => vi.restoreAllMocks());
+
+
+  it('uses unauthenticated current password reset endpoints', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ success: true, data: null }));
+    await authApi.forgotPassword('admin@x.com');
+    await authApi.resetPassword('admin@x.com', '123456', 'NewPass123');
+    const first = f.mock.calls[0];
+    const second = f.mock.calls[1];
+    expect(String(first[0])).toMatch(/\/api\/v1\/auth\/forgot-password$/);
+    expect(JSON.parse(String(first[1]!.body))).toEqual({ email: 'admin@x.com' });
+    expect((first[1]!.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(String(second[0])).toMatch(/\/api\/v1\/auth\/reset-password$/);
+    expect(JSON.parse(String(second[1]!.body))).toEqual({ email: 'admin@x.com', token: '123456', newPassword: 'NewPass123' });
+  });
 
   it('sends amenity create and update as JSON bodies without a payload switch', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ success: true, data: { id: 'a1' } }));

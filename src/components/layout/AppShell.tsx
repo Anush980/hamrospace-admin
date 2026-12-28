@@ -11,6 +11,7 @@ import {
   Moon,
   MessageSquareText,
   Settings,
+  Settings2,
   Sparkles,
   Sun,
   Users,
@@ -66,6 +67,7 @@ export function AppShell() {
   const nav: NavItem[] = [
     { to: '/', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/listings', label: 'Listings', icon: Building2, badge: pending.data },
+    { to: '/listing-metadata', label: 'Listing Metadata', icon: Settings2 },
     { to: '/users', label: 'Users', icon: Users },
     { to: '/bookings', label: 'Bookings', icon: CalendarCheck },
     { to: '/reviews', label: 'Reviews', icon: MessageSquareText },

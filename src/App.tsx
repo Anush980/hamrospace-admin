@@ -10,6 +10,7 @@ const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const HomeServices = lazy(() => import('@/pages/HomeServices'));
 const ListingDetail = lazy(() => import('@/pages/ListingDetail'));
 const Listings = lazy(() => import('@/pages/Listings'));
+const ListingMetadata = lazy(() => import('@/pages/ListingMetadata'));
 import Login from '@/pages/Login';
 import NotFound from '@/pages/NotFound';
 const Reports = lazy(() => import('@/pages/Reports'));
@@ -41,6 +42,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="listings" element={<Listings />} />
           <Route path="listings/:id" element={<ListingDetail />} />
+          <Route path="listing-metadata" element={<ListingMetadata />} />
           <Route path="users" element={<Users />} />
           <Route path="bookings" element={<Bookings />} />
           <Route path="reviews" element={<Reviews />} />

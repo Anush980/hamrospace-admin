@@ -169,6 +169,7 @@ describe('admin pages render against the API', { timeout: 20_000 }, () => {
     renderAt('/users');
     fireEvent.click(await screen.findByText('sita@x.com'));
     expect(await screen.findByText('Account status')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View bookings' })).toBeTruthy();
     expect(screen.getByText('Send password reset email')).toBeTruthy();
   });
 

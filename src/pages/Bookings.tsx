@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CalendarCheck, Clock, Search, UserRound } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { bookingsApi, type AdminSettlement } from '@/api/bookings';
 import { Badge, BookingStatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -45,15 +45,24 @@ export default function Bookings() {
   const [listKeyword, setListKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [feeFilter, setFeeFilter] = useState('');
+  const [params] = useSearchParams();
+  const userId = params.get('userId') || '';
+  const [userMatch, setUserMatch] = useState<'EITHER' | 'GUEST' | 'HOST'>('EITHER');
+  const [createdFrom, setCreatedFrom] = useState('');
+  const [createdTo, setCreatedTo] = useState('');
 
   const adminList = useQuery({
-    queryKey: ['bookings', 'admin-list', listPage, listKeyword, statusFilter, feeFilter],
+    queryKey: ['bookings', 'admin-list', listPage, listKeyword, statusFilter, feeFilter, userId, userMatch, createdFrom, createdTo],
     queryFn: () =>
       bookingsApi.adminList(
         {
           keyword: listKeyword.trim() || undefined,
           bookingStatus: (statusFilter || undefined) as BookingStatus | undefined,
           bookingFeeStatus: (feeFilter || undefined) as BookingFeeStatus | undefined,
+          userId: userId || undefined,
+          userMatch: userId ? userMatch : undefined,
+          createdFrom: createdFrom || undefined,
+          createdTo: createdTo || undefined,
         },
         { page: listPage, size: 10 },
       ),
@@ -203,7 +212,53 @@ export default function Bookings() {
               <option key={s} value={s}>{humanize(s)}</option>
             ))}
           </Select>
+          <Input
+            type="date"
+            value={createdFrom}
+            onChange={(e) => {
+              setCreatedFrom(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Requested from date"
+            title="Bookings created from this date (Nepal time)"
+            className="w-auto"
+          />
+          <Input
+            type="date"
+            value={createdTo}
+            onChange={(e) => {
+              setCreatedTo(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Requested to date"
+            title="Bookings created up to this date (Nepal time)"
+            className="w-auto"
+          />
+          {userId && (
+            <Select
+              value={userMatch}
+              onChange={(e) => {
+                setUserMatch(e.target.value as 'EITHER' | 'GUEST' | 'HOST');
+                setListPage(0);
+              }}
+              aria-label="Match user as guest or host"
+              className="w-auto"
+            >
+              <option value="EITHER">Guest or host</option>
+              <option value="GUEST">Guest only</option>
+              <option value="HOST">Host only</option>
+            </Select>
+          )}
         </div>
+        <p className="border-b border-line px-4 pb-3 text-[11px] text-muted">
+          Date filters use the booking request date (createdAt) in Nepal time. End date is inclusive.
+        </p>
+        {userId && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs">
+            <span className="font-semibold text-ink">Filtered to user <code className="font-mono">{userId}</code></span>
+            <Link to="/bookings" className="font-semibold text-accent hover:underline">Clear user filter</Link>
+          </div>
+        )}
         {adminList.isLoading ? (
           <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : adminList.isError ? (

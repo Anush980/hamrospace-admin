@@ -58,6 +58,10 @@ export interface AdminBookingFilter {
   bookingStatus?: BookingStatus;
   bookingFeeStatus?: BookingFeeStatus;
   paymentMethod?: PaymentMethod;
+  userId?: string;
+  userMatch?: 'GUEST' | 'HOST' | 'EITHER';
+  createdFrom?: string;
+  createdTo?: string;
 }
 
 export interface SettlementTransferInput {

@@ -66,6 +66,7 @@ function fakeApi(path: string, method: string, body?: any): unknown {
   if (p === '/v1/admin/listing-types/specifications') return page(specifications);
   if (p === '/v1/admin/listing-types/lt1/specifications') return typeSpecs;
   if (p === '/v1/admin/listing-types/lt1/amenities') return typeAmenities;
+  if (p === '/v1/bookings/admin') return page([{ id: 'b1', listingId: 'l1', listingTitle: 'Sunny room in Kamalpokhari', guestName: 'Sita Rai', hostName: 'Ramesh Host', totalPrice: 12000, bookingFeeAmount: 1200, status: 'ACCEPTED', bookingFeeStatus: 'PENDING', paymentMethod: 'KHALTI', moveInDate: iso, createdAt: iso }]);
   if (p === '/v1/bookings/b1') return booking;
   if (p === '/v1/bookings/admin/refunds') return page([refundableBooking]);
   if (p === '/v1/bookings/admin/settlements') return page([settlement]);

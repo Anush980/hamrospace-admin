@@ -1,5 +1,6 @@
 import { api, pageQuery } from '@/lib/api';
 import type { Booking, BookingStatus, BookingFeeStatus, Page, PageParams, PaymentMethod } from '@/types/api';
+import type { Query } from '@/lib/api';
 
 export type SettlementStatus = 'NONE' | 'PENDING' | 'TRANSFERRED' | 'NOT_REQUIRED' | string;
 
@@ -34,12 +35,43 @@ export interface AdminSettlement {
   createdAt?: string | null;
 }
 
+
+export interface AdminBookingSummary {
+  id: string;
+  listingId?: string | null;
+  listingTitle?: string | null;
+  guestName?: string | null;
+  guestEmail?: string | null;
+  hostName?: string | null;
+  hostPhone?: string | null;
+  totalPrice?: number | null;
+  bookingFeeAmount?: number | null;
+  status: BookingStatus;
+  bookingFeeStatus: BookingFeeStatus;
+  paymentMethod?: PaymentMethod | null;
+  moveInDate?: string | null;
+  createdAt?: string | null;
+}
+
+export interface AdminBookingFilter {
+  keyword?: string;
+  bookingStatus?: BookingStatus;
+  bookingFeeStatus?: BookingFeeStatus;
+  paymentMethod?: PaymentMethod;
+}
+
 export interface SettlementTransferInput {
   reference?: string;
   note?: string;
 }
 
 export const bookingsApi = {
+  adminList: (filter: AdminBookingFilter, page: PageParams) =>
+    api.get<Page<AdminBookingSummary>>('/v1/bookings/admin', {
+      ...(filter as Query),
+      ...pageQuery(page),
+    }),
+
   get: (id: string) => api.get<Booking>(`/v1/bookings/${id}`),
 
   /** Admin only: marks the booking fee as paid (e.g. after a manual bank transfer). */

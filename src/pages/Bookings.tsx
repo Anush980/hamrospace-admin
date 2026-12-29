@@ -7,12 +7,13 @@ import { Badge, BookingStatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Input } from '@/components/ui/Fields';
+import { Input, Select } from '@/components/ui/Fields';
 import { DetailRow, PageHeader } from '@/components/ui/Misc';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 import { Pagination } from '@/components/ui/Pagination';
 import { Segmented } from '@/components/ui/Segmented';
 import { useToast } from '@/context/ToastContext';
+import type { BookingFeeStatus, BookingStatus } from '@/types/api';
 import { formatDate, formatDateTime, formatRs, humanize } from '@/lib/format';
 
 interface Recent {
@@ -40,6 +41,24 @@ export default function Bookings() {
   const [settlementFilter, setSettlementFilter] = useState<'pending' | 'all'>('pending');
   const [settlementPage, setSettlementPage] = useState(0);
   const [transferTarget, setTransferTarget] = useState<{ settlement: AdminSettlement; kind: 'guest' | 'host' } | null>(null);
+  const [listPage, setListPage] = useState(0);
+  const [listKeyword, setListKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [feeFilter, setFeeFilter] = useState('');
+
+  const adminList = useQuery({
+    queryKey: ['bookings', 'admin-list', listPage, listKeyword, statusFilter, feeFilter],
+    queryFn: () =>
+      bookingsApi.adminList(
+        {
+          keyword: listKeyword.trim() || undefined,
+          bookingStatus: (statusFilter || undefined) as BookingStatus | undefined,
+          bookingFeeStatus: (feeFilter || undefined) as BookingFeeStatus | undefined,
+        },
+        { page: listPage, size: 10 },
+      ),
+    placeholderData: (p) => p,
+  });
 
   const q = useQuery({
     queryKey: ['bookings', 'detail', id],
@@ -140,6 +159,89 @@ export default function Bookings() {
               </button>
             ))}
           </div>
+        )}
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader title="All bookings" subtitle="Search by listing, guest or email and filter by status or payment." />
+        <div className="flex flex-wrap gap-3 border-b border-line p-4">
+          <Input
+            value={listKeyword}
+            onChange={(e) => {
+              setListKeyword(e.target.value);
+              setListPage(0);
+            }}
+            placeholder="Search listing, guest or email"
+            aria-label="Search bookings"
+            className="min-w-[220px] flex-1"
+          />
+          <Select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Booking status"
+            className="w-auto"
+          >
+            <option value="">Any status</option>
+            {['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED', 'NO_SHOW'].map((s) => (
+              <option key={s} value={s}>{humanize(s)}</option>
+            ))}
+          </Select>
+          <Select
+            value={feeFilter}
+            onChange={(e) => {
+              setFeeFilter(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Fee status"
+            className="w-auto"
+          >
+            <option value="">Any fee status</option>
+            {['PENDING', 'PAID', 'NOT_REQUIRED', 'REFUND_PENDING', 'REFUNDED', 'FORFEITED'].map((s) => (
+              <option key={s} value={s}>{humanize(s)}</option>
+            ))}
+          </Select>
+        </div>
+        {adminList.isLoading ? (
+          <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : adminList.isError ? (
+          <ErrorState error={adminList.error} onRetry={() => adminList.refetch()} />
+        ) : adminList.data && adminList.data.content.length > 0 ? (
+          <>
+            <div className="divide-y divide-line">
+              {adminList.data.content.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setInput(b.id);
+                    setId(b.id);
+                  }}
+                  className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left hover:bg-subtle"
+                >
+                  <div className="min-w-[200px] flex-1">
+                    <p className="truncate text-sm font-bold text-ink">{b.listingTitle || 'Booking'}</p>
+                    <p className="truncate text-xs text-muted">
+                      {b.guestName || 'Guest'} · {b.hostName || 'Host'}
+                    </p>
+                  </div>
+                  <div className="text-xs text-muted">{formatDate(b.moveInDate)}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <BookingStatusBadge status={b.status} />
+                    <Badge tone={b.bookingFeeStatus === 'PAID' ? 'success' : b.bookingFeeStatus === 'PENDING' ? 'warn' : 'neutral'}>
+                      {humanize(b.bookingFeeStatus).toLowerCase()}
+                    </Badge>
+                  </div>
+                  <div className="text-right text-sm font-semibold text-ink">{formatRs(b.bookingFeeAmount)}</div>
+                </button>
+              ))}
+            </div>
+            <Pagination data={adminList.data} onPage={setListPage} />
+          </>
+        ) : (
+          <EmptyState icon={CalendarCheck} title="No bookings found" message="Try another status, fee status or search." />
         )}
       </Card>
 

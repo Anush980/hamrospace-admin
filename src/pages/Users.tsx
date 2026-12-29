@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Download, KeyRound, Search, ShieldAlert, ShieldCheck, UserX, Users as UsersIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { usersApi } from '@/api/users';
 import { Badge, UserStatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -193,6 +193,9 @@ function UserDrawer({ id, onClose }: { id: string | null; onClose: () => void })
               {u.emailVerified ? <Badge tone="success">Email verified</Badge> : <Badge tone="warn">Email not verified</Badge>}
             </div>
           </div>
+          <Link to={`/bookings?userId=${encodeURIComponent(u.id)}`} className="inline-flex min-h-[40px] items-center rounded-xl border border-edge px-3.5 text-sm font-semibold text-accent hover:bg-subtle">
+            View bookings
+          </Link>
 
           {isSelf && (
             <div className="flex gap-2.5 rounded-xl border border-info/30 bg-info-soft p-3 text-sm text-info">

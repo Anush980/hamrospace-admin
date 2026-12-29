@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CalendarCheck, Clock, Search, UserRound } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { bookingsApi, type AdminSettlement } from '@/api/bookings';
 import { Badge, BookingStatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Input } from '@/components/ui/Fields';
+import { Input, Select } from '@/components/ui/Fields';
 import { DetailRow, PageHeader } from '@/components/ui/Misc';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 import { Pagination } from '@/components/ui/Pagination';
 import { Segmented } from '@/components/ui/Segmented';
 import { useToast } from '@/context/ToastContext';
+import type { BookingFeeStatus, BookingStatus } from '@/types/api';
 import { formatDate, formatDateTime, formatRs, humanize } from '@/lib/format';
 
 interface Recent {
@@ -40,6 +41,33 @@ export default function Bookings() {
   const [settlementFilter, setSettlementFilter] = useState<'pending' | 'all'>('pending');
   const [settlementPage, setSettlementPage] = useState(0);
   const [transferTarget, setTransferTarget] = useState<{ settlement: AdminSettlement; kind: 'guest' | 'host' } | null>(null);
+  const [listPage, setListPage] = useState(0);
+  const [listKeyword, setListKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [feeFilter, setFeeFilter] = useState('');
+  const [params] = useSearchParams();
+  const userId = params.get('userId') || '';
+  const [userMatch, setUserMatch] = useState<'EITHER' | 'GUEST' | 'HOST'>('EITHER');
+  const [createdFrom, setCreatedFrom] = useState('');
+  const [createdTo, setCreatedTo] = useState('');
+
+  const adminList = useQuery({
+    queryKey: ['bookings', 'admin-list', listPage, listKeyword, statusFilter, feeFilter, userId, userMatch, createdFrom, createdTo],
+    queryFn: () =>
+      bookingsApi.adminList(
+        {
+          keyword: listKeyword.trim() || undefined,
+          bookingStatus: (statusFilter || undefined) as BookingStatus | undefined,
+          bookingFeeStatus: (feeFilter || undefined) as BookingFeeStatus | undefined,
+          userId: userId || undefined,
+          userMatch: userId ? userMatch : undefined,
+          createdFrom: createdFrom || undefined,
+          createdTo: createdTo || undefined,
+        },
+        { page: listPage, size: 10 },
+      ),
+    placeholderData: (p) => p,
+  });
 
   const q = useQuery({
     queryKey: ['bookings', 'detail', id],
@@ -140,6 +168,135 @@ export default function Bookings() {
               </button>
             ))}
           </div>
+        )}
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader title="All bookings" subtitle="Search by listing, guest or email and filter by status or payment." />
+        <div className="flex flex-wrap gap-3 border-b border-line p-4">
+          <Input
+            value={listKeyword}
+            onChange={(e) => {
+              setListKeyword(e.target.value);
+              setListPage(0);
+            }}
+            placeholder="Search listing, guest or email"
+            aria-label="Search bookings"
+            className="min-w-[220px] flex-1"
+          />
+          <Select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Booking status"
+            className="w-auto"
+          >
+            <option value="">Any status</option>
+            {['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED', 'NO_SHOW'].map((s) => (
+              <option key={s} value={s}>{humanize(s)}</option>
+            ))}
+          </Select>
+          <Select
+            value={feeFilter}
+            onChange={(e) => {
+              setFeeFilter(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Fee status"
+            className="w-auto"
+          >
+            <option value="">Any fee status</option>
+            {['PENDING', 'PAID', 'NOT_REQUIRED', 'REFUND_PENDING', 'REFUNDED', 'FORFEITED'].map((s) => (
+              <option key={s} value={s}>{humanize(s)}</option>
+            ))}
+          </Select>
+          <Input
+            type="date"
+            value={createdFrom}
+            onChange={(e) => {
+              setCreatedFrom(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Requested from date"
+            title="Bookings created from this date (Nepal time)"
+            className="w-auto"
+          />
+          <Input
+            type="date"
+            value={createdTo}
+            onChange={(e) => {
+              setCreatedTo(e.target.value);
+              setListPage(0);
+            }}
+            aria-label="Requested to date"
+            title="Bookings created up to this date (Nepal time)"
+            className="w-auto"
+          />
+          {userId && (
+            <Select
+              value={userMatch}
+              onChange={(e) => {
+                setUserMatch(e.target.value as 'EITHER' | 'GUEST' | 'HOST');
+                setListPage(0);
+              }}
+              aria-label="Match user as guest or host"
+              className="w-auto"
+            >
+              <option value="EITHER">Guest or host</option>
+              <option value="GUEST">Guest only</option>
+              <option value="HOST">Host only</option>
+            </Select>
+          )}
+        </div>
+        <p className="border-b border-line px-4 pb-3 text-[11px] text-muted">
+          Date filters use the booking request date (createdAt) in Nepal time. End date is inclusive.
+        </p>
+        {userId && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs">
+            <span className="font-semibold text-ink">Filtered to user <code className="font-mono">{userId}</code></span>
+            <Link to="/bookings" className="font-semibold text-accent hover:underline">Clear user filter</Link>
+          </div>
+        )}
+        {adminList.isLoading ? (
+          <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : adminList.isError ? (
+          <ErrorState error={adminList.error} onRetry={() => adminList.refetch()} />
+        ) : adminList.data && adminList.data.content.length > 0 ? (
+          <>
+            <div className="divide-y divide-line">
+              {adminList.data.content.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setInput(b.id);
+                    setId(b.id);
+                  }}
+                  className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left hover:bg-subtle"
+                >
+                  <div className="min-w-[200px] flex-1">
+                    <p className="truncate text-sm font-bold text-ink">{b.listingTitle || 'Booking'}</p>
+                    <p className="truncate text-xs text-muted">
+                      {b.guestName || 'Guest'} · {b.hostName || 'Host'}
+                    </p>
+                  </div>
+                  <div className="text-xs text-muted">{formatDate(b.moveInDate)}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <BookingStatusBadge status={b.status} />
+                    <Badge tone={b.bookingFeeStatus === 'PAID' ? 'success' : b.bookingFeeStatus === 'PENDING' ? 'warn' : 'neutral'}>
+                      {humanize(b.bookingFeeStatus).toLowerCase()}
+                    </Badge>
+                  </div>
+                  <div className="text-right text-sm font-semibold text-ink">{formatRs(b.bookingFeeAmount)}</div>
+                </button>
+              ))}
+            </div>
+            <Pagination data={adminList.data} onPage={setListPage} />
+          </>
+        ) : (
+          <EmptyState icon={CalendarCheck} title="No bookings found" message="Try another status, fee status or search." />
         )}
       </Card>
 
